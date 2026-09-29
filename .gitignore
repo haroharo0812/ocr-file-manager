@@ -1,0 +1,14 @@
+bin/
+obj/
+.vs/
+*.user
+*.suo
+TestResults/
+*.log
+
+# React (web/) のビルド成果物と依存関係
+node_modules/
+src/OcrFileManager.Web/wwwroot/
+
+# Web 版へアップロードされたファイル
+uploads/

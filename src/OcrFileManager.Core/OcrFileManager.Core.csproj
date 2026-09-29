@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>OcrFileManager.Core</RootNamespace>
+    <AssemblyName>OcrFileManager.Core</AssemblyName>
+    <!-- SoftwareBitmap のバッファへ直接書き込むため (PNG 経由の変換より約 700ms/ページ 速い) -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.0" />
+    <PackageReference Include="PDFtoImage" Version="5.4.0" />
+  </ItemGroup>
+
+  <!-- DB 初期化を実行ファイル単体で行えるよう、SQL スクリプトを埋め込む -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\db\01_create_database.sql"   LogicalName="OcrFileManager.Core.Sql.01_create_database.sql" />
+    <EmbeddedResource Include="..\..\db\02_create_tables.sql"     LogicalName="OcrFileManager.Core.Sql.02_create_tables.sql" />
+    <EmbeddedResource Include="..\..\db\03_create_procedures.sql" LogicalName="OcrFileManager.Core.Sql.03_create_procedures.sql" />
+    <EmbeddedResource Include="..\..\db\04_seed_settings.sql"     LogicalName="OcrFileManager.Core.Sql.04_seed_settings.sql" />
+  </ItemGroup>
+
+</Project>

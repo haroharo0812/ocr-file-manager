@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "ocr-web",
+      "runtimeExecutable": "dotnet",
+      "runtimeArgs": ["run", "--project", "src/OcrFileManager.Web/OcrFileManager.Web.csproj", "-c", "Debug"],
+      "port": 5290
+    }
+  ]
+}
