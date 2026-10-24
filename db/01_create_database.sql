@@ -17,6 +17,12 @@ BEGIN
     PRINT N'>>> データベース OcrFileManager は既に存在します。';
 END
 GO
+
+/* SQL Server Express は新しい DB を AUTO_CLOSE ON で作る。使っていない間に DB が閉じ、
+   アプリを起動するたびに開き直して数秒遅れるので OFF にする（既にある DB にも効く） */
+IF EXISTS (SELECT 1 FROM sys.databases WHERE name = N'OcrFileManager' AND is_auto_close_on = 1)
+    ALTER DATABASE [OcrFileManager] SET AUTO_CLOSE OFF;
+GO
 ALTER DATABASE [OcrFileManager] SET RECOVERY SIMPLE;
 GO
 /* 照合順序は日本語を含むため CI_AS を明示（既定値と異なる環境への保険） */
