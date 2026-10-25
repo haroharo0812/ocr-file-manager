@@ -1,0 +1,2352 @@
+{
+ "system": "OCR ファイル管理システム",
+ "doc": "システム仕様書",
+ "subtitle": "PDF・TIFF・画像ファイルを Windows 標準 OCR で読み取り、実行履歴と結果テキストを SQL Server に蓄積して検索できるシステム (デスクトップ版・Web 版・CLI 版)",
+ "out": "../システム仕様書.pdf",
+ "cover": [
+  [
+   "版数",
+   "第 1.0 版"
+  ],
+  [
+   "発行日",
+   "2026-10-25"
+  ],
+  [
+   "対象",
+   "OCR ファイル管理システム 1.0.0 (OcrFileManager.exe / OcrFileManager.Web.exe + React / ocrcli.exe・.NET 10)"
+  ],
+  [
+   "動作環境",
+   "Windows 10 2004 (19041) 以降 / Windows 11・.NET 10・SQL Server 2019 以降 (2022 Express で確認)"
+  ]
+ ],
+ "history": [
+  [
+   "第 1.0 版",
+   "2026-10-25",
+   "初版"
+  ]
+ ],
+ "chapters": [
+  {
+   "title": "システム概要",
+   "sections": [
+    {
+     "title": "目的",
+     "blocks": [
+      {
+       "p": "スキャンした文書ファイルを OCR にかけ、読み取ったテキストと実行履歴を SQL Server に蓄積して、後から追跡・検索できるようにする。要件は ① ファイルを選択して手動実行、② 指定フォルダ配下を全件実行、③ 履歴と結果を記録、の 3 つで、これに管理台帳・全文検索・設定を加える。"
+      }
+     ]
+    },
+    {
+     "title": "対象業務と利用者",
+     "blocks": [
+      {
+       "items": [
+        [
+         "対象業務",
+         "紙文書の電子化後のテキスト化・検索、スキャンフォルダの夜間一括 OCR"
+        ],
+        [
+         "利用者",
+         "文書を扱う担当者 (デスクトップ版・Web 版)、運用担当者 (CLI の定期実行)"
+        ]
+       ],
+       "head": "項目"
+      }
+     ]
+    },
+    {
+     "title": "範囲",
+     "blocks": [
+      {
+       "h3": "対象"
+      },
+      {
+       "ul": [
+        "デスクトップ版 (WinForms)・Web 版 (ASP.NET Core Minimal API + React)・CLI 版",
+        "共通ライブラリ OcrFileManager.Core、DB スクリプト"
+       ]
+      },
+      {
+       "h3": "対象外"
+      },
+      {
+       "ul": [
+        "帳票項目の自動抽出 (キーバリュー化)",
+        "ファイル監視による自動起動",
+        "複数端末からの同時実行制御",
+        "Web 版の認証機構",
+        "原本ファイルの保管 (パスのみ保持。Web のアップロードを除く)"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "前提",
+     "blocks": [
+      {
+       "ul": [
+        "Windows 10 2004 以降で Windows 標準 OCR と言語パックが使えること。",
+        "SQL Server に接続でき、DB 作成権限があること (初期化時)。",
+        "Web 版は既定でループバックのみ。他端末から使う場合は信頼できるネットワークに限る。"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "システム構成",
+   "sections": [
+    {
+     "title": "構成図",
+     "blocks": [
+      {
+       "diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 760 360\" width=\"760\" height=\"360\" font-family=\"Yu Gothic UI, Meiryo, sans-serif\" font-size=\"11.5\">\n<defs><marker id=\"b\" markerWidth=\"9\" markerHeight=\"7\" refX=\"8\" refY=\"3.5\" orient=\"auto\"><polygon points=\"0 0,9 3.5,0 7\" fill=\"#5b6b7b\"/></marker></defs>\n<rect x=\"20\" y=\"20\" width=\"200\" height=\"56\" rx=\"6\" fill=\"#eef3f9\" stroke=\"#6b84a3\"/><text x=\"120\" y=\"44\" text-anchor=\"middle\" font-weight=\"bold\">OcrFileManager.App</text><text x=\"120\" y=\"63\" text-anchor=\"middle\">WinForms 6 タブ</text>\n<rect x=\"280\" y=\"20\" width=\"200\" height=\"56\" rx=\"6\" fill=\"#eef3f9\" stroke=\"#6b84a3\"/><text x=\"380\" y=\"40\" text-anchor=\"middle\" font-weight=\"bold\">ブラウザ (React 19 + TS)</text><text x=\"380\" y=\"60\" text-anchor=\"middle\">fetch / EventSource (SSE)</text>\n<rect x=\"540\" y=\"20\" width=\"200\" height=\"56\" rx=\"6\" fill=\"#eef3f9\" stroke=\"#6b84a3\"/><text x=\"640\" y=\"44\" text-anchor=\"middle\" font-weight=\"bold\">ocrcli</text><text x=\"640\" y=\"63\" text-anchor=\"middle\">夜間バッチ</text>\n<rect x=\"280\" y=\"105\" width=\"200\" height=\"56\" rx=\"6\" fill=\"#f4f1ea\" stroke=\"#a3916b\"/><text x=\"380\" y=\"127\" text-anchor=\"middle\" font-weight=\"bold\">OcrFileManager.Web</text><text x=\"380\" y=\"147\" text-anchor=\"middle\">Minimal API・JobRunRegistry・静的配信</text>\n<rect x=\"150\" y=\"190\" width=\"460\" height=\"80\" rx=\"8\" fill=\"#ffffff\" stroke=\"#6b84a3\"/><text x=\"380\" y=\"210\" text-anchor=\"middle\" font-weight=\"bold\">OcrFileManager.Core</text>\n<text x=\"165\" y=\"232\">Services: OcrJobService (ジョブの司令塔)・ExportService</text><text x=\"165\" y=\"252\">Ocr: OcrProcessor・IOcrEngine・TextNormalizer / Imaging / Files / Data</text>\n<rect x=\"150\" y=\"295\" width=\"210\" height=\"50\" rx=\"6\" fill=\"#eef6ef\" stroke=\"#6ba37a\"/><text x=\"255\" y=\"317\" text-anchor=\"middle\" font-weight=\"bold\">SQL Server</text><text x=\"255\" y=\"335\" text-anchor=\"middle\">OcrFileManager (8 表・3 ビュー・SP)</text>\n<rect x=\"400\" y=\"295\" width=\"210\" height=\"50\" rx=\"6\" fill=\"#f6eef0\" stroke=\"#a36b7a\"/><text x=\"505\" y=\"317\" text-anchor=\"middle\" font-weight=\"bold\">Windows.Media.Ocr</text><text x=\"505\" y=\"335\" text-anchor=\"middle\">PDFium (PDFtoImage)・WIC</text>\n<g stroke=\"#5b6b7b\" stroke-width=\"1.4\" fill=\"none\" marker-end=\"url(#b)\"><line x1=\"120\" y1=\"76\" x2=\"250\" y2=\"188\"/><line x1=\"380\" y1=\"76\" x2=\"380\" y2=\"103\"/><line x1=\"380\" y1=\"161\" x2=\"380\" y2=\"188\"/><line x1=\"640\" y1=\"76\" x2=\"510\" y2=\"188\"/><line x1=\"255\" y1=\"270\" x2=\"255\" y2=\"293\"/><line x1=\"505\" y1=\"270\" x2=\"505\" y2=\"293\"/></g>\n</svg>",
+       "cap": "システム構成",
+       "desc": "3 つの入口が同じ OcrFileManager.Core を呼び、Core が SQL Server と Windows 標準 OCR を使う。Web 版は ASP.NET Core が API と React の画面を 1 プロセスで配信する。"
+      }
+     ]
+    },
+    {
+     "title": "技術スタック",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "区分",
+         "内容"
+        ],
+        "widths": [
+         "40mm",
+         "auto"
+        ],
+        "rows": [
+         [
+          "言語・基盤",
+          "C# (LangVersion latest)・.NET 10、TFM net10.0-windows10.0.19041.0 (x64、win-x64)"
+         ],
+         [
+          "デスクトップ画面",
+          "Windows Forms"
+         ],
+         [
+          "Web",
+          "ASP.NET Core Minimal API、React 19.2・TypeScript 6.0・Vite 8 (ルーター・状態管理・UI フレームワークは不使用、styles.css 1 本でダークモード対応)"
+         ],
+         [
+          "DB アクセス",
+          "Microsoft.Data.SqlClient 7.1.0 (SqlBulkCopy を含む)"
+         ],
+         [
+          "OCR",
+          "Windows.Media.Ocr (WinRT)"
+         ],
+         [
+          "PDF",
+          "PDFtoImage 5.4.0 (PDFium)。TIFF の複数フレームは WIC"
+         ],
+         [
+          "その他",
+          "System.Security.Cryptography.Pkcs 10.0.13、oxlint (Web の静的検査)"
+         ],
+         [
+          "試験",
+          "xUnit 2.9.3・Microsoft.NET.Test.Sdk 17.14.1・xunit.runner.visualstudio 3.1.4・Microsoft.AspNetCore.Mvc.Testing 10.0.12"
+         ]
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "title": "プロジェクト・フォルダー構成",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "プロジェクト",
+         "出力",
+         "役割"
+        ],
+        "widths": [
+         "45mm",
+         "45mm",
+         "auto"
+        ],
+        "rows": [
+         [
+          "OcrFileManager.Core",
+          "OcrFileManager.Core.dll",
+          "OCR・画像・DB・ジョブ制御 (画面から独立)"
+         ],
+         [
+          "OcrFileManager.App",
+          "OcrFileManager.exe",
+          "WinForms 本体"
+         ],
+         [
+          "OcrFileManager.Web",
+          "OcrFileManager.Web.exe",
+          "Web API と React 画面の配信"
+         ],
+         [
+          "OcrFileManager.Cli",
+          "ocrcli.exe",
+          "コマンドライン版"
+         ],
+         [
+          "OcrFileManager.Tests",
+          "-",
+          "xUnit (単体・DB 結合・Web API)"
+         ],
+         [
+          "web/",
+          "src/OcrFileManager.Web/wwwroot",
+          "React (Vite) のソース。npm run build で wwwroot へ出力"
+         ]
+        ]
+       }
+      },
+      {
+       "code": "ocr-file-manager/\n├─ OcrFileManager.sln  Directory.Build.props  appsettings.json (3 版で共有)\n├─ start-web.cmd/.ps1  stop-web.cmd/.ps1  create-shortcuts.ps1  assets/ (ico・png)\n├─ db/ 01_create_database.sql 02_create_tables.sql 03_create_procedures.sql 04_seed_settings.sql 90_optional_fulltext.sql 99_drop_all.sql\n├─ src/OcrFileManager.{Core,App,Web,Cli}/\n├─ web/src/ api.ts App.tsx main.tsx useJobRun.ts styles.css panels/ components/\n├─ tests/OcrFileManager.Tests/\n├─ samples/ 01_請求書サンプル.png 02_見積書サンプル.pdf 03_台帳サンプル.tif\n└─ docs/ 設計書.md Web版設計書.md"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "機能仕様",
+   "sections": [
+    {
+     "title": "機能一覧",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "ID",
+         "機能",
+         "デスクトップ／Web／CLI",
+         "Core"
+        ],
+        "widths": [
+         "13mm",
+         "35mm",
+         "70mm",
+         "auto"
+        ],
+        "rows": [
+         [
+          "F01",
+          "ファイル選択 OCR",
+          "① タブ／① パネル・/api/jobs/files・/api/jobs/upload／ocrcli file",
+          "OcrJobService.RunFilesAsync"
+         ],
+         [
+          "F02",
+          "フォルダ一括 OCR",
+          "② タブ／② パネル・/api/jobs/folder・/api/scan/preview／ocrcli folder",
+          "OcrJobService.RunFolderAsync・FileScanner"
+         ],
+         [
+          "F03",
+          "履歴と結果",
+          "③ タブ／③ パネル・/api/jobs*・/api/items*／history・items・text",
+          "JobRepository・ResultRepository・ExportService"
+         ],
+         [
+          "F04",
+          "再実行",
+          "③・管理台帳の「選択を再OCR」／/api/jobs/rerun",
+          "OcrJobService (job_type=3)"
+         ],
+         [
+          "F05",
+          "管理台帳",
+          "管理台帳／/api/documents*／docs",
+          "DocumentRepository"
+         ],
+         [
+          "F06",
+          "全文検索",
+          "全文検索／/api/search*／search",
+          "sp_ocr_search_text"
+         ],
+         [
+          "F07",
+          "設定・DB 管理",
+          "設定／/api/settings・/api/database/initialize・/api/watch-folders・/api/history/purge／init-db・settings・purge",
+          "SettingRepository・DatabaseInitializer・sp_ocr_purge_history"
+         ],
+         [
+          "F08",
+          "中断ジョブの復旧",
+          "起動時／/api/health",
+          "JobRepository.RecoverStaleJobsAsync"
+         ]
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "title": "F01・F02 OCR 実行 (1 ファイルの処理)",
+     "blocks": [
+      {
+       "code": " 1. SHA-256 を計算 (FileHasher)\n 2. ocr_document へ登録 / 更新し前回の状態を取得 (sp_ocr_document_upsert、1 往復)\n 3. ocr_job_item を作成 (状態 = 待機)\n 4. スキップ判定 (前回成功 かつ 内容ハッシュ一致 かつ 強制でない かつ Run.SkipUnchangedFiles) → スキップで終了\n 5. 状態 = 実行中\n 6. ページ画像を作る (PDF: PDFium で DPI 指定のラスタライズ / 画像: WIC でデコード、TIFF は全フレーム)\n 7. ページごとに OCR (Windows.Media.Ocr)\n 8. テキスト整形 (TextNormalizer)\n 9. 結果を保存 (ocr_page_result / ocr_text_line)\n10. 状態 = 成功、台帳の最新状態を更新 (sp_ocr_document_apply_result)"
+      },
+      {
+       "p": "途中で例外が出たら明細を失敗とし、例外を error_message と ocr_log に残して次のファイルへ進む。ジョブ終了時に sp_ocr_job_finish で明細を集計して締める。② は FileScanner がサブフォルダ・拡張子・除外フォルダ・容量上限で対象を集め、読めないフォルダは警告として記録して走査を続ける。"
+      }
+     ]
+    },
+    {
+     "title": "F03〜F08",
+     "blocks": [
+      {
+       "ul": [
+        "履歴・明細・ページ・ログ・本文は各リポジトリから読み、ExportService が CSV (UTF-8 BOM 付き) とテキストを作る。",
+        "再実行は指定パスで job_type=3 のジョブを作る。",
+        "管理台帳は v_ocr_document_latest 相当の情報を返す。",
+        "全文検索は sp_ocr_search_text (LIKE、空白区切り AND、最大 5 語)。Full-Text Search 導入時は 90_optional_fulltext.sql で sp_ocr_search_text_ft も作れる。",
+        "設定は mst_setting に保存し、読み込み時に範囲へ丸める。DB 初期化は db/*.sql を順に実行する (再実行可能)。パージは指定日より古いジョブを削除し、台帳の参照を整える (台帳は残す)。",
+        "異常終了で「実行中」のまま残ったジョブを「中止」にする。"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "画面仕様",
+   "sections": [
+    {
+     "title": "デスクトップ版の画面",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "画面 ID",
+         "クラス (ファイル)",
+         "画面名"
+        ],
+        "widths": [
+         "16mm",
+         "80mm",
+         "auto"
+        ],
+        "rows": [
+         [
+          "W00",
+          "MainForm (MainForm.cs)",
+          "メイン画面 (タブ・状態表示・起動時の DB 確認)"
+         ],
+         [
+          "W01",
+          "FileOcrView (Views/FileOcrView.cs)",
+          "① ファイル選択 OCR"
+         ],
+         [
+          "W02",
+          "FolderOcrView (Views/FolderOcrView.cs)",
+          "② フォルダ一括 OCR"
+         ],
+         [
+          "W03",
+          "HistoryView (Views/HistoryView.cs)",
+          "③ 履歴と結果"
+         ],
+         [
+          "W04",
+          "DocumentsView (Views/DocumentsView.cs)",
+          "管理台帳"
+         ],
+         [
+          "W05",
+          "SearchView (Views/SearchView.cs)",
+          "全文検索"
+         ],
+         [
+          "W06",
+          "SettingsView (Views/SettingsView.cs)",
+          "設定"
+         ],
+         [
+          "共通",
+          "AppServices.cs・UiHelpers.cs",
+          "サービス保持・設定変更通知、グリッド・メッセージ・エクスプローラー連携"
+         ]
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "title": "Web 版の画面",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "画面 ID",
+         "ファイル",
+         "画面名・役割"
+        ],
+        "widths": [
+         "16mm",
+         "60mm",
+         "auto"
+        ],
+        "rows": [
+         [
+          "B00",
+          "App.tsx・main.tsx",
+          "ヘッダー・タブ (ハッシュ連動)・バックグラウンド実行パネル・状態表示"
+         ],
+         [
+          "B01",
+          "panels/FileOcrPanel.tsx",
+          "① ファイル選択 OCR"
+         ],
+         [
+          "B02",
+          "panels/FolderOcrPanel.tsx",
+          "② フォルダ一括 OCR"
+         ],
+         [
+          "B03",
+          "panels/HistoryPanel.tsx",
+          "③ 履歴と結果"
+         ],
+         [
+          "B04",
+          "panels/DocumentsPanel.tsx",
+          "管理台帳"
+         ],
+         [
+          "B05",
+          "panels/SearchPanel.tsx",
+          "全文検索"
+         ],
+         [
+          "B06",
+          "panels/SettingsPanel.tsx",
+          "設定"
+         ],
+         [
+          "B07",
+          "components/FolderPicker.tsx",
+          "フォルダを選択 (/api/browse)"
+         ],
+         [
+          "共通",
+          "components/Common.tsx・Toast.tsx、api.ts、useJobRun.ts",
+          "パネル・状態バッジ、トースト、API クライアントと型、SSE で進捗を受けるフック"
+         ]
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "title": "入力の検証規則",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "対象",
+         "規則"
+        ],
+        "widths": [
+         "50mm",
+         "auto"
+        ],
+        "rows": [
+         [
+          "設定の数値",
+          "DPI 72〜600、画像上限 1000〜10000、下限 0〜6000、同時処理数 1〜16、最大サイズ 1〜4096MB、保持日数 1〜36500 (画面の入力範囲と、読み込み時の丸め)"
+         ],
+         [
+          "① ② の入力",
+          "ファイル・フォルダの存在、対応拡張子。対象外・0 バイト・容量超過は明細を作らずログに対象外として記録"
+         ],
+         [
+          "Web の要求",
+          "不正入力は 400、未知のパス・runId は 404。アップロードは対応拡張子だけ保存し、それ以外は rejected で返す (対象外だけなら 400)"
+         ],
+         [
+          "OCR 言語",
+          "実行前にエンジン生成を試し、使えなければ利用者プロファイル既定へフォールバック。それも不可なら実行前に中断"
+         ]
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "データ仕様",
+   "sections": [
+    {
+     "title": "データベース概要",
+     "blocks": [
+      {
+       "p": "データベース名 OcrFileManager (接続文字列の Database= で変更可、試験用 OcrFileManagerTest)。テーブル 8・ビュー 3・ストアドプロシージャ 5 (全文検索版を含めると 6)。作成スクリプトは UTF-8 BOM 付きで、sqlcmd では -f 65001 が必要。再実行可能 (不足分だけ作成)。99_drop_all.sql は検証環境の作り直し用。"
+      }
+     ]
+    },
+    {
+     "title": "mst_setting (実行時パラメーター)",
+     "blocks": [
+      {
+       "p": "実行時パラメーター (画面から変更)"
+      },
+      {
+       "table": {
+        "head": [
+         "列名",
+         "型",
+         "NULL",
+         "キー",
+         "説明"
+        ],
+        "rows": [
+         [
+          "setting_key",
+          "NVARCHAR(100)",
+          "NOT NULL",
+          "PK",
+          "設定キー"
+         ],
+         [
+          "setting_value",
+          "NVARCHAR(1000)",
+          "NULL",
+          "",
+          "値"
+         ],
+         [
+          "description",
+          "NVARCHAR(400)",
+          "NULL",
+          "",
+          "説明"
+         ],
+         [
+          "updated_at",
+          "DATETIME2(3)",
+          "NOT NULL",
+          "",
+          "更新日時 (既定 SYSDATETIME())"
+         ]
+        ],
+        "widths": [
+         "32mm",
+         "31mm",
+         "19mm",
+         "32mm",
+         "auto"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "title": "mst_watch_folder (一括 OCR でよく使うフォルダの登録)",
+     "blocks": [
+      {
+       "p": "一括 OCR でよく使うフォルダの登録 (folder_path 一意)"
+      },
+      {
+       "table": {
+        "head": [
+         "列名",
+         "型",
+         "NULL",
+         "キー",
+         "説明"
+        ],
+        "rows": [
+         [
+          "folder_id",
+          "INT",
+          "NOT NULL",
+          "IDENTITY PK",
+          "フォルダ ID"
+         ],
+         [
+          "folder_path",
+          "NVARCHAR(400)",
+          "NOT NULL",
+          "",
+          "フォルダ"
+         ],
+         [
+          "include_subfolders",
+          "BIT",
+          "NOT NULL",
+          "",
+          "サブフォルダを含む (既定 1)"
+         ],
+         [
+          "file_filter",
+          "NVARCHAR(400)",
+          "NULL",
+          "",
+          "拡張子フィルタ"
+         ],
+         [
+          "is_enabled",
+          "BIT",
+          "NOT NULL",
+          "",
+          "有効 (既定 1)"
+         ],
+         [
+          "note",
+          "NVARCHAR(400)",
+          "NULL",
+          "",
+          "メモ"
+         ],
+         [
+          "last_run_at",
+          "DATETIME2(3)",
+          "NULL",
+          "",
+          "前回実行"
+         ],
+         [
+          "created_at",
+          "DATETIME2(3)",
+          "NOT NULL",
+          "",
+          "作成日時 (既定 SYSDATETIME())"
+         ],
+         [
+          "updated_at",
+          "DATETIME2(3)",
+          "NOT NULL",
+          "",
+          "更新日時 (既定 SYSDATETIME())"
+         ]
+        ],
+        "widths": [
+         "32mm",
+         "31mm",
+         "19mm",
+         "32mm",
+         "auto"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "title": "ocr_document (管理台帳)",
+     "blocks": [
+      {
+       "p": "管理台帳 (ファイル 1 件 = 1 行、path_key 一意)"
+      },
+      {
+       "table": {
+        "head": [
+         "列名",
+         "型",
+         "NULL",
+         "キー",
+         "説明"
+        ],
+        "rows": [
+         [
+          "document_id",
+          "BIGINT",
+          "NOT NULL",
+          "IDENTITY PK",
+          "文書 ID"
+         ],
+         [
+          "file_path",
+          "NVARCHAR(1000)",
+          "NOT NULL",
+          "",
+          "パス"
+         ],
+         [
+          "path_key",
+          "CHAR(64)",
+          "NOT NULL",
+          "",
+          "UPPER(パス) の SHA-256 (大小非依存で一意化)"
+         ],
+         [
+          "file_name",
+          "NVARCHAR(260)",
+          "NOT NULL",
+          "",
+          "ファイル名"
+         ],
+         [
+          "folder_path",
+          "NVARCHAR(400)",
+          "NOT NULL",
+          "",
+          "フォルダ"
+         ],
+         [
+          "file_extension",
+          "NVARCHAR(20)",
+          "NOT NULL",
+          "",
+          "拡張子"
+         ],
+         [
+          "file_size",
+          "BIGINT",
+          "NOT NULL",
+          "",
+          "サイズ"
+         ],
+         [
+          "file_hash",
+          "CHAR(64)",
+          "NULL",
+          "",
+          "内容の SHA-256 (スキップ判定)"
+         ],
+         [
+          "file_modified_at",
+          "DATETIME2(3)",
+          "NULL",
+          "",
+          "更新日時 (ファイル)"
+         ],
+         [
+          "page_count",
+          "INT",
+          "NOT NULL",
+          "",
+          "ページ数 (既定 0)"
+         ],
+         [
+          "total_char_count",
+          "INT",
+          "NOT NULL",
+          "",
+          "文字数 (既定 0)"
+         ],
+         [
+          "latest_status",
+          "TINYINT",
+          "NOT NULL",
+          "",
+          "0 未処理 / 1 実行中 / 2 成功 / 3 失敗 / 4 スキップ (既定 0)"
+         ],
+         [
+          "latest_job_id",
+          "BIGINT",
+          "NULL",
+          "",
+          "最新ジョブ"
+         ],
+         [
+          "latest_job_item_id",
+          "BIGINT",
+          "NULL",
+          "",
+          "最新明細"
+         ],
+         [
+          "latest_ocr_at",
+          "DATETIME2(3)",
+          "NULL",
+          "",
+          "最終 OCR 日時"
+         ],
+         [
+          "ocr_count",
+          "INT",
+          "NOT NULL",
+          "",
+          "成功回数 (既定 0)"
+         ],
+         [
+          "created_at",
+          "DATETIME2(3)",
+          "NOT NULL",
+          "",
+          "作成日時 (既定 SYSDATETIME())"
+         ],
+         [
+          "updated_at",
+          "DATETIME2(3)",
+          "NOT NULL",
+          "",
+          "更新日時 (既定 SYSDATETIME())"
+         ]
+        ],
+        "widths": [
+         "32mm",
+         "31mm",
+         "19mm",
+         "32mm",
+         "auto"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "title": "ocr_job (実行 1 回 = 1 行の履歴)",
+     "blocks": [
+      {
+       "p": "実行 1 回 = 1 行の履歴"
+      },
+      {
+       "table": {
+        "head": [
+         "列名",
+         "型",
+         "NULL",
+         "キー",
+         "説明"
+        ],
+        "rows": [
+         [
+          "job_id",
+          "BIGINT",
+          "NOT NULL",
+          "IDENTITY PK",
+          "ジョブ ID"
+         ],
+         [
+          "job_type",
+          "TINYINT",
+          "NOT NULL",
+          "",
+          "1 ファイル選択 / 2 フォルダ一括 / 3 再実行"
+         ],
+         [
+          "job_name",
+          "NVARCHAR(200)",
+          "NULL",
+          "",
+          "名称"
+         ],
+         [
+          "target_path",
+          "NVARCHAR(1000)",
+          "NULL",
+          "",
+          "対象"
+         ],
+         [
+          "options_json",
+          "NVARCHAR(MAX)",
+          "NULL",
+          "",
+          "実行時の条件一式 (JSON)"
+         ],
+         [
+          "status",
+          "TINYINT",
+          "NOT NULL",
+          "",
+          "1 実行中 / 2 完了 / 3 失敗 / 4 中止 (既定 1)"
+         ],
+         [
+          "total_count",
+          "INT",
+          "NOT NULL",
+          "",
+          "対象数 (既定 0)"
+         ],
+         [
+          "success_count",
+          "INT",
+          "NOT NULL",
+          "",
+          "成功数 (既定 0)"
+         ],
+         [
+          "failed_count",
+          "INT",
+          "NOT NULL",
+          "",
+          "失敗数 (既定 0)"
+         ],
+         [
+          "skipped_count",
+          "INT",
+          "NOT NULL",
+          "",
+          "スキップ数 (既定 0)"
+         ],
+         [
+          "total_page_count",
+          "INT",
+          "NOT NULL",
+          "",
+          "ページ数 (既定 0)"
+         ],
+         [
+          "total_char_count",
+          "INT",
+          "NOT NULL",
+          "",
+          "文字数 (既定 0)"
+         ],
+         [
+          "engine_name",
+          "NVARCHAR(100)",
+          "NULL",
+          "",
+          "エンジン名"
+         ],
+         [
+          "language_tag",
+          "NVARCHAR(40)",
+          "NULL",
+          "",
+          "言語"
+         ],
+         [
+          "machine_name",
+          "NVARCHAR(100)",
+          "NULL",
+          "",
+          "端末名"
+         ],
+         [
+          "executed_by",
+          "NVARCHAR(200)",
+          "NULL",
+          "",
+          "実行者"
+         ],
+         [
+          "started_at",
+          "DATETIME2(3)",
+          "NOT NULL",
+          "",
+          "開始 (既定 SYSDATETIME())"
+         ],
+         [
+          "finished_at",
+          "DATETIME2(3)",
+          "NULL",
+          "",
+          "終了"
+         ],
+         [
+          "elapsed_ms",
+          "BIGINT",
+          "NULL",
+          "",
+          "所要ミリ秒"
+         ],
+         [
+          "error_message",
+          "NVARCHAR(MAX)",
+          "NULL",
+          "",
+          "エラー"
+         ]
+        ],
+        "widths": [
+         "32mm",
+         "31mm",
+         "19mm",
+         "32mm",
+         "auto"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "title": "ocr_job_item (ジョブ × ファイルの明細)",
+     "blocks": [
+      {
+       "p": "ジョブ × ファイルの明細 (ジョブ削除で連鎖削除)"
+      },
+      {
+       "table": {
+        "head": [
+         "列名",
+         "型",
+         "NULL",
+         "キー",
+         "説明"
+        ],
+        "rows": [
+         [
+          "job_item_id",
+          "BIGINT",
+          "NOT NULL",
+          "IDENTITY PK",
+          "明細 ID"
+         ],
+         [
+          "job_id",
+          "BIGINT",
+          "NOT NULL",
+          "FK→ocr_job.job_id",
+          "ジョブ ID"
+         ],
+         [
+          "document_id",
+          "BIGINT",
+          "NULL",
+          "FK→ocr_document.document_id",
+          "文書 ID"
+         ],
+         [
+          "source_path",
+          "NVARCHAR(1000)",
+          "NOT NULL",
+          "",
+          "パス"
+         ],
+         [
+          "file_name",
+          "NVARCHAR(260)",
+          "NOT NULL",
+          "",
+          "ファイル名"
+         ],
+         [
+          "file_size",
+          "BIGINT",
+          "NOT NULL",
+          "",
+          "サイズ (既定 0)"
+         ],
+         [
+          "file_hash",
+          "CHAR(64)",
+          "NULL",
+          "",
+          "内容の SHA-256"
+         ],
+         [
+          "status",
+          "TINYINT",
+          "NOT NULL",
+          "",
+          "0 待機 / 1 実行中 / 2 成功 / 3 失敗 / 4 スキップ (既定 0)"
+         ],
+         [
+          "page_count",
+          "INT",
+          "NOT NULL",
+          "",
+          "ページ数 (既定 0)"
+         ],
+         [
+          "char_count",
+          "INT",
+          "NOT NULL",
+          "",
+          "文字数 (既定 0)"
+         ],
+         [
+          "engine_name",
+          "NVARCHAR(100)",
+          "NULL",
+          "",
+          "エンジン名"
+         ],
+         [
+          "language_tag",
+          "NVARCHAR(40)",
+          "NULL",
+          "",
+          "言語"
+         ],
+         [
+          "skip_reason",
+          "NVARCHAR(200)",
+          "NULL",
+          "",
+          "スキップ理由"
+         ],
+         [
+          "error_message",
+          "NVARCHAR(MAX)",
+          "NULL",
+          "",
+          "エラー"
+         ],
+         [
+          "started_at",
+          "DATETIME2(3)",
+          "NULL",
+          "",
+          "開始"
+         ],
+         [
+          "finished_at",
+          "DATETIME2(3)",
+          "NULL",
+          "",
+          "終了"
+         ],
+         [
+          "elapsed_ms",
+          "BIGINT",
+          "NULL",
+          "",
+          "所要ミリ秒"
+         ],
+         [
+          "created_at",
+          "DATETIME2(3)",
+          "NOT NULL",
+          "",
+          "作成日時 (既定 SYSDATETIME())"
+         ]
+        ],
+        "widths": [
+         "32mm",
+         "31mm",
+         "19mm",
+         "32mm",
+         "auto"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "title": "ocr_page_result (ページ単位の OCR 本文)",
+     "blocks": [
+      {
+       "p": "ページ単位の OCR 本文 (明細削除で連鎖削除、job_item_id+page_no 一意)"
+      },
+      {
+       "table": {
+        "head": [
+         "列名",
+         "型",
+         "NULL",
+         "キー",
+         "説明"
+        ],
+        "rows": [
+         [
+          "page_result_id",
+          "BIGINT",
+          "NOT NULL",
+          "IDENTITY PK",
+          "ページ結果 ID"
+         ],
+         [
+          "job_item_id",
+          "BIGINT",
+          "NOT NULL",
+          "FK→ocr_job_item.job_item_id",
+          "明細 ID"
+         ],
+         [
+          "document_id",
+          "BIGINT",
+          "NULL",
+          "",
+          "文書 ID"
+         ],
+         [
+          "page_no",
+          "INT",
+          "NOT NULL",
+          "",
+          "ページ番号"
+         ],
+         [
+          "text_content",
+          "NVARCHAR(MAX)",
+          "NULL",
+          "",
+          "本文"
+         ],
+         [
+          "char_count",
+          "INT",
+          "NOT NULL",
+          "",
+          "文字数 (既定 0)"
+         ],
+         [
+          "line_count",
+          "INT",
+          "NOT NULL",
+          "",
+          "行数 (既定 0)"
+         ],
+         [
+          "image_width",
+          "INT",
+          "NULL",
+          "",
+          "画像幅"
+         ],
+         [
+          "image_height",
+          "INT",
+          "NULL",
+          "",
+          "画像高さ"
+         ],
+         [
+          "scale_ratio",
+          "FLOAT",
+          "NULL",
+          "",
+          "拡大縮小率"
+         ],
+         [
+          "text_angle",
+          "FLOAT",
+          "NULL",
+          "",
+          "傾き"
+         ],
+         [
+          "elapsed_ms",
+          "BIGINT",
+          "NULL",
+          "",
+          "処理ミリ秒"
+         ],
+         [
+          "created_at",
+          "DATETIME2(3)",
+          "NOT NULL",
+          "",
+          "作成日時 (既定 SYSDATETIME())"
+         ]
+        ],
+        "widths": [
+         "32mm",
+         "31mm",
+         "19mm",
+         "32mm",
+         "auto"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "title": "ocr_text_line (行単位のテキストと座標)",
+     "blocks": [
+      {
+       "p": "行単位のテキストと座標 (Ocr.SaveTextLines=true のとき、SqlBulkCopy で投入)"
+      },
+      {
+       "table": {
+        "head": [
+         "列名",
+         "型",
+         "NULL",
+         "キー",
+         "説明"
+        ],
+        "rows": [
+         [
+          "text_line_id",
+          "BIGINT",
+          "NOT NULL",
+          "IDENTITY PK",
+          "行 ID"
+         ],
+         [
+          "page_result_id",
+          "BIGINT",
+          "NOT NULL",
+          "FK→ocr_page_result.page_result_id",
+          "ページ結果 ID"
+         ],
+         [
+          "line_no",
+          "INT",
+          "NOT NULL",
+          "",
+          "行番号"
+         ],
+         [
+          "text_content",
+          "NVARCHAR(2000)",
+          "NULL",
+          "",
+          "行テキスト"
+         ],
+         [
+          "word_count",
+          "INT",
+          "NOT NULL",
+          "",
+          "単語数 (既定 0)"
+         ],
+         [
+          "bbox_x",
+          "INT",
+          "NULL",
+          "",
+          "外接矩形 X"
+         ],
+         [
+          "bbox_y",
+          "INT",
+          "NULL",
+          "",
+          "外接矩形 Y"
+         ],
+         [
+          "bbox_width",
+          "INT",
+          "NULL",
+          "",
+          "幅"
+         ],
+         [
+          "bbox_height",
+          "INT",
+          "NULL",
+          "",
+          "高さ"
+         ]
+        ],
+        "widths": [
+         "32mm",
+         "31mm",
+         "19mm",
+         "32mm",
+         "auto"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "title": "ocr_log (実行ログ)",
+     "blocks": [
+      {
+       "p": "実行ログ"
+      },
+      {
+       "table": {
+        "head": [
+         "列名",
+         "型",
+         "NULL",
+         "キー",
+         "説明"
+        ],
+        "rows": [
+         [
+          "log_id",
+          "BIGINT",
+          "NOT NULL",
+          "IDENTITY PK",
+          "ログ ID"
+         ],
+         [
+          "job_id",
+          "BIGINT",
+          "NULL",
+          "",
+          "ジョブ ID"
+         ],
+         [
+          "job_item_id",
+          "BIGINT",
+          "NULL",
+          "",
+          "明細 ID"
+         ],
+         [
+          "log_level",
+          "NVARCHAR(10)",
+          "NOT NULL",
+          "",
+          "INFO / WARN / ERROR など (既定 'INFO')"
+         ],
+         [
+          "message",
+          "NVARCHAR(MAX)",
+          "NOT NULL",
+          "",
+          "メッセージ"
+         ],
+         [
+          "created_at",
+          "DATETIME2(3)",
+          "NOT NULL",
+          "",
+          "日時 (既定 SYSDATETIME())"
+         ]
+        ],
+        "widths": [
+         "32mm",
+         "31mm",
+         "19mm",
+         "32mm",
+         "auto"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "title": "索引",
+     "blocks": [
+      {
+       "ul": [
+        "UX_mst_watch_folder_path (folder_path)",
+        "UX_ocr_document_path_key (path_key)、IX_ocr_document_file_name / _hash / _status (latest_status, latest_ocr_at DESC) / _folder",
+        "IX_ocr_job_started / _status / _type",
+        "IX_ocr_job_item_job / _doc / _status",
+        "UX_ocr_page_result_item_page (job_item_id, page_no)、IX_ocr_page_result_doc",
+        "IX_ocr_text_line_page、IX_ocr_log_job"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "ビューとストアドプロシージャ",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "名前",
+         "内容"
+        ],
+        "widths": [
+         "55mm",
+         "auto"
+        ],
+        "rows": [
+         [
+          "v_ocr_job_history",
+          "ジョブに種別名・状態名・所要秒を付けた一覧"
+         ],
+         [
+          "v_ocr_job_item_detail",
+          "明細にジョブ種別・開始日時・状態名を付けた一覧"
+         ],
+         [
+          "v_ocr_document_latest",
+          "台帳に最新状態名を付けた一覧"
+         ],
+         [
+          "sp_ocr_document_upsert",
+          "台帳の登録/更新と前回状態の取得を 1 往復で行う (path_key を計算、一意制約違反時は既存行を採用)"
+         ],
+         [
+          "sp_ocr_document_apply_result",
+          "OCR 結果を台帳の最新状態へ反映"
+         ],
+         [
+          "sp_ocr_job_finish",
+          "明細を集計してジョブを締める"
+         ],
+         [
+          "sp_ocr_search_text",
+          "本文のキーワード検索 (@keyword, @top=200、空白区切り AND 最大 5 語)"
+         ],
+         [
+          "sp_ocr_purge_history",
+          "指定日 (@before_date) より古い履歴を削除し件数を返す (@deleted OUTPUT)"
+         ],
+         [
+          "sp_ocr_search_text_ft (任意)",
+          "Full-Text Search 版 (言語 1041)"
+         ]
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "title": "ER の関係",
+     "blocks": [
+      {
+       "p": "ocr_job 1―N ocr_job_item (CASCADE) 1―N ocr_page_result (CASCADE) 1―N ocr_text_line (CASCADE)。ocr_document 1―N ocr_job_item。ocr_log は job_id / job_item_id を持つ (外部キーなし)。ジョブを 1 行消せば明細・本文・行がすべて消え、台帳は残る。"
+      }
+     ]
+    },
+    {
+     "title": "ファイル形式",
+     "blocks": [
+      {
+       "h3": "appsettings.json (3 版で共有)"
+      },
+      {
+       "table": {
+        "head": [
+         "キー",
+         "既定",
+         "説明"
+        ],
+        "widths": [
+         "35mm",
+         "60mm",
+         "auto"
+        ],
+        "rows": [
+         [
+          "connectionString",
+          "Server=.\\SQLEXPRESS; Database=OcrFileManager; Integrated Security; TrustServerCertificate; Encrypt; Connect Timeout=15",
+          "接続文字列"
+         ],
+         [
+          "exportFolder",
+          "(空)",
+          "結果テキストの書き出しの初期フォルダ"
+         ],
+         [
+          "uploadFolder",
+          "(空 = 実行ファイル隣の uploads)",
+          "Web 版のアップロード保存先"
+         ],
+         [
+          "webPort",
+          "5290",
+          "Web 版の待ち受けポート"
+         ],
+         [
+          "defaults",
+          "設定項目の既定値",
+          "DB に接続できない場合に使う"
+         ]
+        ]
+       }
+      },
+      {
+       "p": "Web API の要求・応答 DTO は Contracts.cs (RunFilesRequest・RunFolderRequest・ScanPreviewRequest・WatchFolderRequest・PurgeRequest / HealthDto・SettingsDto・ScanPreviewDto・JobDto・JobItemDto・PageDto・LogDto・DocumentDto・SearchHitDto・WatchFolderDto・BrowseDto・StartedRunDto・ApiError) で、TypeScript 側 (api.ts) の型と 1 対 1 に対応する。"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "外部インターフェース",
+   "sections": [
+    {
+     "title": "Web API",
+     "blocks": [
+      {
+       "p": "既定はループバック限定。応答は JSON (CSV・テキストはダウンロード)。例外はスタックトレースを返さず、1 行に整えたメッセージ (ApiError) を返す。"
+      },
+      {
+       "table": {
+        "head": [
+         "メソッド",
+         "パス",
+         "用途"
+        ],
+        "widths": [
+         "20mm",
+         "65mm",
+         "auto"
+        ],
+        "rows": [
+         [
+          "GET",
+          "/api/health",
+          "接続状態・スキーマ有無・OCR 言語一覧 (呼び出し時に中断ジョブを復旧)"
+         ],
+         [
+          "POST",
+          "/api/database/initialize",
+          "DB の作成 / 更新"
+         ],
+         [
+          "GET",
+          "/api/ocr/languages",
+          "OCR 言語一覧"
+         ],
+         [
+          "GET / PUT",
+          "/api/settings",
+          "実行時パラメーターの取得 / 保存 (SettingsDto)"
+         ],
+         [
+          "GET / POST",
+          "/api/watch-folders",
+          "監視フォルダ (登録条件) の一覧 / 登録 (WatchFolderRequest)"
+         ],
+         [
+          "DELETE",
+          "/api/watch-folders/{id}",
+          "登録の削除"
+         ],
+         [
+          "POST",
+          "/api/watch-folders/{id}/toggle",
+          "有効 / 無効の切り替え"
+         ],
+         [
+          "GET",
+          "/api/browse?path=",
+          "サーバー上のドライブ一覧 / サブフォルダと対象ファイル数"
+         ],
+         [
+          "POST",
+          "/api/scan/preview",
+          "② 事前件数確認 (ScanPreviewRequest → 件数・容量・拡張子別・対象外)"
+         ],
+         [
+          "POST",
+          "/api/jobs/files",
+          "① サーバーパス指定で実行 (RunFilesRequest → runId)"
+         ],
+         [
+          "POST",
+          "/api/jobs/upload",
+          "① アップロードで実行 (multipart、最大 2GB → runId・rejected)"
+         ],
+         [
+          "POST",
+          "/api/jobs/folder",
+          "② フォルダ一括で実行 (RunFolderRequest → runId)"
+         ],
+         [
+          "POST",
+          "/api/jobs/rerun",
+          "再実行 (RunFilesRequest → runId)"
+         ],
+         [
+          "GET",
+          "/api/runs",
+          "実行中の一覧"
+         ],
+         [
+          "GET",
+          "/api/runs/{runId}",
+          "実行状況のスナップショット"
+         ],
+         [
+          "GET",
+          "/api/runs/{runId}/events",
+          "進捗の実況 (Server-Sent Events: progress / done / error)"
+         ],
+         [
+          "POST",
+          "/api/runs/{runId}/cancel",
+          "中止"
+         ],
+         [
+          "GET",
+          "/api/jobs",
+          "③ ジョブ履歴 (期間・種別・状態・キーワード・件数)"
+         ],
+         [
+          "GET",
+          "/api/jobs/export.csv",
+          "履歴 CSV"
+         ],
+         [
+          "GET",
+          "/api/jobs/{jobId}/items",
+          "ジョブの明細"
+         ],
+         [
+          "GET",
+          "/api/jobs/{jobId}/items/export.csv",
+          "明細 CSV"
+         ],
+         [
+          "GET",
+          "/api/jobs/{jobId}/logs",
+          "ジョブログ"
+         ],
+         [
+          "GET",
+          "/api/jobs/{jobId}/text.txt",
+          "ジョブ内の成功分を「========== ファイル名 ==========」区切りで 1 つにまとめたテキスト (ocr_job_{id}.txt)"
+         ],
+         [
+          "GET",
+          "/api/items/{jobItemId}/text",
+          "明細の結果テキスト"
+         ],
+         [
+          "GET",
+          "/api/items/{jobItemId}/text.txt",
+          "同 (ダウンロード)"
+         ],
+         [
+          "GET",
+          "/api/items/{jobItemId}/pages",
+          "ページ一覧"
+         ],
+         [
+          "GET",
+          "/api/pages/{pageResultId}/text",
+          "ページ本文"
+         ],
+         [
+          "GET",
+          "/api/pages/{pageResultId}/lines",
+          "行テキストと座標"
+         ],
+         [
+          "GET",
+          "/api/documents",
+          "管理台帳 (keyword・status・top)"
+         ],
+         [
+          "GET",
+          "/api/documents/{documentId}/text",
+          "最新の OCR 結果"
+         ],
+         [
+          "GET",
+          "/api/documents/export.csv",
+          "台帳 CSV"
+         ],
+         [
+          "GET",
+          "/api/search?keyword=&top=",
+          "全文検索"
+         ],
+         [
+          "GET",
+          "/api/search/export.csv",
+          "検索結果 CSV"
+         ],
+         [
+          "POST",
+          "/api/history/purge",
+          "履歴のパージ (PurgeRequest: Days)"
+         ],
+         [
+          "GET",
+          "/api/files/raw?path=",
+          "原本ファイルの配信 (OCR 対応拡張子のみ)"
+         ]
+        ]
+       }
+      },
+      {
+       "p": "主な要求項目: RunFilesRequest (Paths[]・Force・LanguageTag)、RunFolderRequest (FolderPath・IncludeSubfolders・ExtensionFilter・Force・LanguageTag・WatchFolderId)、ScanPreviewRequest (FolderPath・IncludeSubfolders・ExtensionFilter)、WatchFolderRequest (FolderPath・IncludeSubfolders・FileFilter・IsEnabled・Note)、PurgeRequest (Days)。"
+      }
+     ]
+    },
+    {
+     "title": "コマンドライン引数",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "プログラム",
+         "引数"
+        ],
+        "widths": [
+         "45mm",
+         "auto"
+        ],
+        "rows": [
+         [
+          "OcrFileManager.exe",
+          "[ファイル ...] … ① の一覧へ入れる"
+         ],
+         [
+          "OcrFileManager.Web.exe",
+          "--port <番号> / --allow-remote / --open"
+         ],
+         [
+          "start-web.ps1",
+          "-Port / -SkipBuild / -Force / -NoOpen / -Configuration Debug|Release"
+         ],
+         [
+          "stop-web.ps1",
+          "-Quiet (OcrFileManager.Web と、このリポジトリの dotnet run を停止)"
+         ],
+         [
+          "create-shortcuts.ps1",
+          "-Remove / -Configuration"
+         ],
+         [
+          "ocrcli",
+          "機能説明書の第 16 章 のコマンドとオプション。終了コード 0 / 3 / 1 / 130 / 2"
+         ]
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "title": "外部コンポーネント",
+     "blocks": [
+      {
+       "ul": [
+        "Windows.Media.Ocr: 1 辺 10,000px が上限。日本語は 1 文字ずつ単語として返る。",
+        "PDFium (PDFtoImage): スレッドセーフでないためラスタライズを SemaphoreSlim(1,1) で直列化。",
+        "WIC: 画像のデコードと TIFF の複数フレーム。",
+        "外部のネットワークサービスへは接続しない (OCR は端末内で完結)。"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "処理仕様",
+   "sections": [
+    {
+     "title": "並列実行と画像サイズ",
+     "blocks": [
+      {
+       "ul": [
+        "Run.MaxDegreeOfParallelism (既定 2) のワーカーが共有キューからファイルを取り出す。OCR エンジンはワーカーごとに 1 つ。",
+        "Image.MaxDimension を超える画像は縮小、Image.MinDimension を下回る画像は拡大 (上限 4 倍)。",
+        "PDF はページの物理サイズから上限に収まる DPI を先に決めて描画するため、大判図面でも上限超過で失敗しない。"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "テキスト整形 (TextNormalizer)",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "処理",
+         "例"
+        ],
+        "widths": [
+         "60mm",
+         "auto"
+        ],
+        "rows": [
+         [
+          "和文どうしの空白を詰める",
+          "株 式 会 社 → 株式会社"
+         ],
+         [
+          "数字と和文の境目を詰める",
+          "1,000 円 → 1,000円"
+         ],
+         [
+          "桁区切りの復元 (後読み／先読み (?<=\\d) ?, ?(?=\\d{3}(?!\\d)))",
+          "1 , 234 , 567 → 1,234,567"
+         ],
+         [
+          "連結記号の復元",
+          "INV - 2026 - 0912 → INV-2026-0912"
+         ],
+         [
+          "句読点前・開き括弧後の空白を削除",
+          "Hello , world → Hello, world"
+         ],
+         [
+          "全角英数を半角へ",
+          "Ｎｏ．１２３ → No.123"
+         ],
+         [
+          "英単語どうしの空白は残す",
+          "Invoice Total"
+         ]
+        ]
+       }
+      },
+      {
+       "p": "Ocr.NormalizeText=false なら素の出力を保存する。"
+      }
+     ]
+    },
+    {
+     "title": "スキップ判定",
+     "blocks": [
+      {
+       "p": "Run.SkipUnchangedFiles が true、強制再実行でない、前回の状態が成功、前回と今回の内容 SHA-256 が一致、のすべてを満たすときスキップする。更新日時ではなく内容で判定するため、touch されただけのファイルは再処理せず、中身が変われば確実に再 OCR する。スキップした明細にも状態と理由が残る。"
+      }
+     ]
+    },
+    {
+     "title": "Web 版の実行管理 (JobRunRegistry)",
+     "blocks": [
+      {
+       "ul": [
+        "Start() が JobRun を作り Task.Run で OcrJobService を回し、runId を即座に返す。",
+        "進捗は JobRun 内のバッファ (最大 3,000 件) に溜めつつ購読者へ配る。SSE の購読はまずバッファを流し、その後に実況へ切り替える。",
+        "完了時は done (成功) または error (失敗・中止) を送って購読を閉じる。完了済みの実行は 50 件まで保持する。",
+        "クライアント (useJobRun) は接続が切れたら /api/runs/{runId} を取りに行き、終わっていれば結果を確定させる。"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "状態遷移",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "対象",
+         "状態"
+        ],
+        "widths": [
+         "35mm",
+         "auto"
+        ],
+        "rows": [
+         [
+          "ジョブ",
+          "1 実行中 → 2 完了 / 3 失敗 / 4 中止 (異常終了で残った実行中は次回起動時に中止)"
+         ],
+         [
+          "明細",
+          "0 待機 → 1 実行中 → 2 成功 / 3 失敗、または 0 → 4 スキップ"
+         ],
+         [
+          "台帳",
+          "0 未処理 / 1 実行中 / 2 成功 / 3 失敗 / 4 スキップ (最新の明細の状態)"
+         ]
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "title": "エラー処理",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "事象",
+         "扱い"
+        ],
+        "widths": [
+         "55mm",
+         "auto"
+        ],
+        "rows": [
+         [
+          "未対応拡張子・存在しない・容量超過・0 バイト",
+          "明細を作らず実行ログに対象外として記録"
+         ],
+         [
+          "破損 PDF / 壊れた画像",
+          "明細を失敗にし例外メッセージを保存して次へ"
+         ],
+         [
+          "OCR 言語が使えない",
+          "実行前にフォールバック、不可なら中断"
+         ],
+         [
+          "読み取れないフォルダ",
+          "走査を止めず警告として記録"
+         ],
+         [
+          "中止操作",
+          "ジョブを中止として締める"
+         ],
+         [
+          "例外メッセージ",
+          "InnerException を 4 段までたどって 1 行にまとめる (OcrJobService.Flatten)"
+         ]
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "非機能",
+   "sections": [
+    {
+     "title": "性能・容量",
+     "blocks": [
+      {
+       "ul": [
+        "1 ページあたり本文 1〜3KB＋行データ 30〜80 行程度。1 万ページで概ね 50〜150MB (設計書の目安)。Ocr.SaveTextLines=false で半分以下。",
+        "行データは SqlBulkCopy でまとめて投入する。",
+        "全文検索は LIKE ベースで数万ページ規模まで実用 (設計書の記載)。"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "セキュリティ",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "対策",
+         "内容"
+        ],
+        "widths": [
+         "40mm",
+         "auto"
+        ],
+        "rows": [
+         [
+          "待ち受けの限定",
+          "既定は 127.0.0.1 と [::1] のみ"
+         ],
+         [
+          "接続元の検査",
+          "ループバック以外の RemoteIpAddress は 403 (ミドルウェア)"
+         ],
+         [
+          "明示的な解除",
+          "--allow-remote (起動時に警告)。認証は持たないため、リバースプロキシ等で認証をかける前提"
+         ],
+         [
+          "原本の配信",
+          "/api/files/raw は OCR 対応拡張子のファイルだけ返す"
+         ],
+         [
+          "例外",
+          "スタックトレースを返さない"
+         ],
+         [
+          "アップロード上限",
+          "2GB (MultipartBodyLengthLimit と Kestrel の MaxRequestBodySize)"
+         ],
+         [
+          "DB",
+          "既定は Windows 統合認証。SQL はパラメーターまたはストアドプロシージャで実行"
+         ]
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "title": "ログ・可用性",
+     "blocks": [
+      {
+       "ul": [
+        "実行ログは ocr_log に残し、画面のログ欄と同じ内容を後から確認できる。",
+        "1 件の失敗で一括処理全体を止めない。",
+        "Web 版はブラウザを閉じても処理を続け、再度開くと途中から追える。"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "設定",
+   "sections": [
+    {
+     "title": "設定項目",
+     "blocks": [
+      {
+       "p": "接続文字列などは appsettings.json (第 5 章)。運用パラメーターは mst_setting が正で、3 版で共有する。"
+      },
+      {
+       "table": {
+        "head": [
+         "キー",
+         "既定",
+         "説明",
+         "範囲"
+        ],
+        "widths": [
+         "48mm",
+         "45mm",
+         "auto",
+         "22mm"
+        ],
+        "rows": [
+         [
+          "Ocr.LanguageTag",
+          "ja",
+          "OCR 言語 (インストール済みの言語のみ)",
+          "-"
+         ],
+         [
+          "Ocr.EngineName",
+          "WindowsOcr",
+          "使用する OCR エンジン名",
+          "-"
+         ],
+         [
+          "Ocr.NormalizeText",
+          "true",
+          "日本語の余分な空白を詰め、全角英数を半角に整える",
+          "-"
+         ],
+         [
+          "Ocr.SaveTextLines",
+          "true",
+          "行単位のテキストと座標を ocr_text_line に保存",
+          "-"
+         ],
+         [
+          "Pdf.RenderDpi",
+          "300",
+          "PDF のラスタライズ解像度 (150〜400 推奨)",
+          "72〜600"
+         ],
+         [
+          "Image.MaxDimension",
+          "10000",
+          "これを超える画像は縮小 (Windows OCR の上限)",
+          "1000〜10000"
+         ],
+         [
+          "Image.MinDimension",
+          "1200",
+          "これを下回る画像は拡大 (上限 4 倍)",
+          "0〜6000"
+         ],
+         [
+          "Run.MaxDegreeOfParallelism",
+          "2",
+          "同時に処理するファイル数",
+          "1〜16"
+         ],
+         [
+          "Run.SkipUnchangedFiles",
+          "true",
+          "内容ハッシュが前回と同じで成功済みならスキップ",
+          "-"
+         ],
+         [
+          "Run.MaxFileSizeMb",
+          "200",
+          "これを超えるファイルは対象外",
+          "1〜4096"
+         ],
+         [
+          "Scan.TargetExtensions",
+          ".pdf;.tif;.tiff;.png;.jpg;.jpeg;.bmp;.gif",
+          "走査対象の拡張子",
+          "-"
+         ],
+         [
+          "Scan.ExcludeFolders",
+          "$RECYCLE.BIN;System Volume Information;.git;node_modules;obj;bin",
+          "降りないフォルダ名",
+          "-"
+         ],
+         [
+          "History.RetentionDays",
+          "365",
+          "履歴の保持日数 (パージで参照)",
+          "1〜36500"
+         ]
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "ビルド・配置・運用",
+   "sections": [
+    {
+     "title": "ビルドと配置",
+     "blocks": [
+      {
+       "code": "dotnet build OcrFileManager.sln -c Release\n# 出力 (x64 / win-x64)\nsrc\\OcrFileManager.App\\bin\\x64\\Release\\net10.0-windows10.0.19041.0\\win-x64\\OcrFileManager.exe\nsrc\\OcrFileManager.Cli\\bin\\x64\\Release\\net10.0-windows10.0.19041.0\\win-x64\\ocrcli.exe\nsrc\\OcrFileManager.Web\\bin\\x64\\Release\\net10.0-windows10.0.19041.0\\win-x64\\OcrFileManager.Web.exe\n# Web 画面\ncd web && npm install && npm run build   (出力: src\\OcrFileManager.Web\\wwwroot)"
+      },
+      {
+       "p": "配布は出力フォルダ一式 (appsettings.json を含む) をコピーする。インストーラーは無い。アイコンは assets の 3 ファイルを実行ファイルに埋め込む。開発時は API (dotnet run) と画面 (npm run dev、http://localhost:5173/、/api は API へ転送) を別々に起動できる。"
+      }
+     ]
+    },
+    {
+     "title": "運用",
+     "blocks": [
+      {
+       "ul": [
+        "履歴は保持期間を決めて定期的にパージする (設定の「古い履歴を削除」または ocrcli purge --days 365)。台帳は残る。",
+        "DB は通常の SQL Server バックアップに含める。原本ファイルは本システムに取り込まない (パスのみ保持) ため、原本の保全は別途必要。",
+        "Web 版の uploadFolder はパージで消えないため別途整理する。",
+        "夜間バッチはタスクスケジューラで ocrcli folder を実行し、終了コードで結果を判定する。"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "テスト",
+   "sections": [
+    {
+     "title": "試験 (xUnit)",
+     "blocks": [
+      {
+       "p": "dotnet test で 151 件 ([Fact] 95 件、[Theory] 8 個の InlineData 56 件)。内訳は単体 113・DB 結合 21・Web API 17。DB 結合は検証用 DB OcrFileManagerTest を自動作成して実行し、SQL Server に接続できない環境では何もせず通過する。接続先は環境変数 OCRTEST_CONNECTION で変えられる。Web API 試験は WebApplicationFactory で ASP.NET Core を実際に起動し、OCR エンジンをテスト用実装に差し替える。"
+      },
+      {
+       "table": {
+        "head": [
+         "ファイル",
+         "Fact",
+         "Theory (InlineData)",
+         "内容"
+        ],
+        "widths": [
+         "55mm",
+         "13mm",
+         "28mm",
+         "auto"
+        ],
+        "rows": [
+         [
+          "TextNormalizerTests",
+          "6",
+          "3 (29)",
+          "テキスト整形"
+         ],
+         [
+          "ImagingTests",
+          "9",
+          "2 (12)",
+          "画像サイズ計算・DPI 決定"
+         ],
+         [
+          "FileScannerTests",
+          "10",
+          "0",
+          "フォルダ走査"
+         ],
+         [
+          "SettingsTests",
+          "16",
+          "1 (8)",
+          "設定の読み書き・丸め・SQL スクリプト分割"
+         ],
+         [
+          "ExportServiceTests",
+          "9",
+          "1 (4)",
+          "CSV・テキスト出力"
+         ],
+         [
+          "OcrProcessorTests",
+          "10",
+          "0",
+          "OCR 処理フロー (テスト用エンジン)"
+         ],
+         [
+          "OcrJobServiceIntegrationTests",
+          "21",
+          "0",
+          "DB 結合: 記録・スキップ・強制・再 OCR・フォルダ一括・破損ファイル・検索・パージ・復旧・並列・実 OCR"
+         ],
+         [
+          "WebApiTests",
+          "14",
+          "1 (3)",
+          "HTTP 経由で ①②③・アップロード・検索・CSV・監視フォルダ・参照・エラー応答・原本・パージ"
+         ]
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "制約事項・既知の課題",
+   "sections": [
+    {
+     "title": "制約事項",
+     "blocks": [
+      {
+       "ul": [
+        "OCR の精度は Windows 標準 OCR に依存する (撮影環境の実データでも「請 求」が「求 / 圭月」と分かれるなど誤認識がある)。",
+        "Web 版に認証は無い。--allow-remote 時はネットワークで保護する。",
+        "複数ジョブの同時実行数は制限していない (1 ジョブ内の並列度のみ設定)。",
+        "Full-Text Search が無い環境では LIKE 検索になる。",
+        "ファイル監視による自動実行・帳票項目の抽出は対象外。",
+        "WinRT を使うため Windows 専用 (Web のバックエンドも .NET の Windows TFM)。"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "ソースファイル一覧",
+   "appendix": true,
+   "sections": [
+    {
+     "title": "ソースファイル",
+     "blocks": [
+      {
+       "table": {
+        "head": [
+         "ファイル",
+         "役割"
+        ],
+        "widths": [
+         "80mm",
+         "auto"
+        ],
+        "rows": [
+         [
+          "Core/Configuration/AppConfig.cs・OcrSettings.cs",
+          "appsettings.json・設定値と丸め"
+         ],
+         [
+          "Core/Data/Database.cs・DatabaseInitializer.cs・SqlReaderExtensions.cs",
+          "接続・DB 作成・読み取り補助"
+         ],
+         [
+          "Core/Data/DocumentRepository.cs・JobRepository.cs・ResultRepository.cs・SettingRepository.cs",
+          "台帳・ジョブ・結果・設定のデータアクセス"
+         ],
+         [
+          "Core/Files/FileHasher.cs・FileScanner.cs",
+          "SHA-256・フォルダ走査"
+         ],
+         [
+          "Core/Imaging/*.cs (6)",
+          "ページ画像の抽象と PDF・画像の実装、SoftwareBitmap 変換"
+         ],
+         [
+          "Core/Models/Enums.cs・Records.cs",
+          "状態・種別と表示名、レコード"
+         ],
+         [
+          "Core/Ocr/IOcrEngine.cs・WindowsOcrEngine.cs・OcrProcessor.cs・TextNormalizer.cs",
+          "OCR エンジン抽象と実装・1 ファイルの処理・整形"
+         ],
+         [
+          "Core/Services/OcrJobService.cs・OcrRunModels.cs・ExportService.cs",
+          "ジョブ制御・進捗モデル・出力"
+         ],
+         [
+          "App/Program.cs・MainForm.cs・AppServices.cs・UiHelpers.cs・Views/*.cs (6)",
+          "デスクトップ版"
+         ],
+         [
+          "Web/Program.cs・Contracts.cs・Endpoints/*.cs (3)・Services/JobRunRegistry.cs・OcrWebContext.cs",
+          "Web 版サーバー"
+         ],
+         [
+          "web/src/*.ts(x)・panels/*.tsx (6)・components/*.tsx (3)",
+          "Web 版画面"
+         ],
+         [
+          "Cli/Program.cs",
+          "ocrcli"
+         ],
+         [
+          "db/*.sql (6)",
+          "DB スクリプト"
+         ]
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

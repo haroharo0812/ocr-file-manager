@@ -1,0 +1,4 @@
+{"out":"C:/Users/HideoA/Desktop/Calude/ocr-file-manager/docs/_docsrc/img","width":1440,"height":900,"steps":[
+{"goto":"http://127.0.0.1:5392/#folder"},{"wait":2000},
+{"eval":"[...document.querySelectorAll('button')].find(b=>b.innerText.trim().startsWith('参照')).click()"},{"wait":2000},{"shot":"web_02b_フォルダ選択"}
+]}

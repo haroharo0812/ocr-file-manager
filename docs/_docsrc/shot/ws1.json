@@ -1,0 +1,8 @@
+{"out":"C:/Users/HideoA/Desktop/Calude/ocr-file-manager/docs/_docsrc/img","width":1440,"height":900,"steps":[
+{"goto":"http://127.0.0.1:5392/#file"},{"wait":2500},{"shot":"web_01_ファイル選択","full":true},
+{"goto":"http://127.0.0.1:5392/#folder"},{"wait":2000},{"shot":"web_02_フォルダ一括","full":true},
+{"goto":"http://127.0.0.1:5392/#history"},{"wait":2500},{"shot":"web_03_履歴と結果","full":true},
+{"goto":"http://127.0.0.1:5392/#documents"},{"wait":2000},{"shot":"web_04_管理台帳","full":true},
+{"goto":"http://127.0.0.1:5392/#search"},{"wait":1500},{"shot":"web_05_全文検索","full":true},
+{"goto":"http://127.0.0.1:5392/#settings"},{"wait":2500},{"shot":"web_06_設定","full":true}
+]}

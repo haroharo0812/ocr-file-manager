@@ -1,0 +1,5 @@
+{"out":"C:/Users/HideoA/Desktop/Calude/ocr-file-manager/docs/_docsrc/img","width":1440,"height":900,"steps":[
+{"goto":"http://127.0.0.1:5392/#search"},{"wait":2000},{"fill":"input[placeholder='例) 請求書 合計']","value":"請求 合計"},{"wait":800},
+{"eval":"[...document.querySelectorAll('button')].find(b=>b.innerText.trim()==='検索').click()"},{"wait":4000},
+{"eval":"(document.querySelector('tbody tr')||{click(){}}).click()"},{"wait":1500},{"shot":"web_05b_全文検索_結果"}
+]}

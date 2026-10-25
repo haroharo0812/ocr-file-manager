@@ -1,0 +1,14 @@
+{"out":"C:/Users/HideoA/Desktop/Calude/ocr-file-manager/docs/_docsrc/img","width":1440,"height":900,"steps":[
+{"goto":"http://127.0.0.1:5392/#file"},{"wait":2000},
+{"eval":"[...document.querySelectorAll('label')].find(l=>l.innerText.includes('サーバー上のパス')).click()"},{"wait":800},
+{"shot":"web_01b_ファイル選択_パス指定"},
+{"goto":"http://127.0.0.1:5392/#folder"},{"wait":2000},
+{"clickText":"参照..."},{"wait":1500},{"shot":"web_02b_フォルダ選択"},
+{"eval":"document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))"},
+{"goto":"http://127.0.0.1:5392/"},{"wait":500},{"goto":"http://127.0.0.1:5392/#folder"},{"wait":2000},
+{"fill":"input[placeholder^='例) C:']","value":"C:/Users/HideoA/Desktop/Calude/ocr-file-manager/samples"},{"wait":500},
+{"clickText":"対象を数える"},{"wait":2500},{"shot":"web_02c_対象の確認"},
+{"goto":"http://127.0.0.1:5392/#history"},{"wait":2500},{"clickText":"ジョブログ"},{"wait":1500},{"shot":"web_03b_ジョブログ"},
+{"goto":"http://127.0.0.1:5392/#documents"},{"wait":1500},{"clickText":"表示"},{"wait":2500},{"shot":"web_04b_管理台帳_表示"},
+{"goto":"http://127.0.0.1:5392/#search"},{"wait":1500},{"fill":"input[placeholder='例) 請求書 合計']","value":"請求 合計"},{"clickText":"検索"},{"wait":3000},{"shot":"web_05b_全文検索_結果"}
+]}
